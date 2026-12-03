@@ -1,5 +1,10 @@
-import type { ComparisonResult } from './diffTypes'
-import type { AccountMetaMap, AccountServerCharacters, CompareSelectionPreference, DiscoveredAccounts } from './addonTypes'
+import type {
+  AccountMetaMap,
+  AccountServerCharacters,
+  DiscoveredAccounts,
+  SavedAddonGroup,
+  SelectionPreference
+} from './addonTypes'
 
 export interface CopyFileRequest {
   source: string
@@ -11,11 +16,6 @@ export type CopyFileResponse =
   | { ok: true }
   | { ok: false; reason: 'exists' }
   | { ok: false; reason: 'error'; message: string }
-
-export interface CompareRequest {
-  fileA: string
-  fileB: string
-}
 
 export interface CopyAddonFileRequest {
   /** Account A's file for the shared addon - copied as-is. */
@@ -45,13 +45,14 @@ export interface IpcContract {
   'file:copy': { request: CopyFileRequest; response: CopyFileResponse }
   'file:copyAddonFile': { request: CopyAddonFileRequest; response: CopyAddonFileResponse }
   'file:showInFolder': { request: { path: string }; response: void }
-  'compare:run': { request: CompareRequest; response: ComparisonResult }
   'settings:getBackupsDir': { request: void; response: string }
   'settings:chooseBackupsDir': { request: void; response: string | null }
   'settings:getAccountMeta': { request: void; response: AccountMetaMap }
   'settings:setAccountMeta': { request: AccountMetaMap; response: void }
-  'compare:getSelectionPreference': { request: void; response: CompareSelectionPreference | null }
-  'compare:setSelectionPreference': { request: CompareSelectionPreference; response: void }
+  'selection:getPreference': { request: void; response: SelectionPreference | null }
+  'selection:setPreference': { request: SelectionPreference; response: void }
+  'groups:get': { request: void; response: SavedAddonGroup[] }
+  'groups:set': { request: SavedAddonGroup[]; response: void }
 }
 
 export type IpcChannel = keyof IpcContract

@@ -1,5 +1,3 @@
-import type { AddonAnalyzerDepth } from './diffTypes'
-
 /**
  * Raw Battle.net install-folder name for a WoW product (e.g. `_classic_era_`, `_retail_`),
  * or `''` for a `wowRoot` that points directly at one flavor's folder (contains `WTF`
@@ -14,7 +12,6 @@ export interface DiscoveredAddonFile {
   flavor: WowFlavor
   addonId: string
   displayName: string
-  depth: AddonAnalyzerDepth
   filePath: string
   fileMtimeMs: number
   fileSizeBytes: number
@@ -31,7 +28,7 @@ export interface DiscoveredAccounts {
     accountDir: string
     /** Where this account's addon files live (or would live, for an addon it hasn't saved
      * anything for yet) - lets the UI offer this account as a copy destination even when
-     * `files` doesn't have an entry for the addon being compared. */
+     * `files` doesn't have an entry for the addon being copied. */
     savedVariablesDir: string
     files: DiscoveredAddonFile[]
   }>
@@ -53,9 +50,17 @@ export interface AccountMeta {
 
 export type AccountMetaMap = Record<string, AccountMeta>
 
-/** Persisted addon/account picks for the compare screen (README: "selection, persisted"). */
-export interface CompareSelectionPreference {
+/** Persisted addon/account picks for the copy screen, so a relaunch lands on the same pair. */
+export interface SelectionPreference {
   addonId: string
   accountA: string
   accountB: string
+}
+
+/** A user-named set of addons saved from the addon dropdown's checkboxes, offered at the top of
+ * that dropdown as a one-click selection. `addonIds` may include predefined group ids. */
+export interface SavedAddonGroup {
+  id: string
+  name: string
+  addonIds: string[]
 }

@@ -13,8 +13,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve('src/main/index.ts'),
-          'lua/luaTableParser.worker': resolve('src/main/lua/luaTableParser.worker.ts')
+          index: resolve('src/main/index.ts')
         }
       }
     }

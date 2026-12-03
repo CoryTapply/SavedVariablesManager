@@ -190,15 +190,7 @@
   50%      { box-shadow: var(--zp-accent-glow-strong); }
 }
 
-/* Compare screen: command bar collapsing into the context strip, and the master-detail split
-   opening beneath it with a stagger - see designUpdates/design_handoff_compare_screen/README.md. */
-@keyframes zp-collapse-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes zp-open-below  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.zp-collapse-in { animation: zp-collapse-in var(--zp-dur) var(--zp-ease) both; }
-.zp-open-below  { animation: zp-open-below var(--zp-dur-slow) var(--zp-ease) 100ms both; }
-
 @media (prefers-reduced-motion: reduce) {
   .zp-cta-pulse, .zp-cta-orbit > .zp-ring, .zp-sk, .zp-sk-pulse { animation: none; }
   .zp-cta-pulse { box-shadow: var(--zp-accent-glow-strong); }
-  .zp-collapse-in, .zp-open-below { animation: none; }
 }

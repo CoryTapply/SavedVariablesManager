@@ -1,7 +1,7 @@
 import React from 'react'
 import type { DiscoveredAccounts } from '@shared/addonTypes'
 import { useDropdown } from '../../lib/useDropdown'
-import type { AccountLabel } from '../../state/ComparisonContext'
+import type { AccountLabel } from '../../state/CopyContext'
 
 interface AccountSelectProps {
   accounts: DiscoveredAccounts['accounts']

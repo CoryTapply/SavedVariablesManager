@@ -1,13 +1,13 @@
 import React from 'react'
-import { ComparisonProvider, useComparison } from './state/ComparisonContext'
-import { CompareScreen } from './routes/CompareScreen'
+import { CopyProvider, useCopy } from './state/CopyContext'
+import { CopyScreen } from './routes/CopyScreen'
 import { SettingsDialog } from './components/app/SettingsDialog'
 
 function AppContent() {
-  const { settingsOpen, closeSettings } = useComparison()
+  const { settingsOpen, closeSettings } = useCopy()
   return (
     <>
-      <CompareScreen />
+      <CopyScreen />
       {settingsOpen ? <SettingsDialog onClose={closeSettings} /> : null}
     </>
   )
@@ -26,10 +26,10 @@ const dragRegionStyle = {
 export function App() {
   return (
     <div style={{ height: '100%' }}>
-      <ComparisonProvider>
+      <CopyProvider>
         <div style={dragRegionStyle} />
         <AppContent />
-      </ComparisonProvider>
+      </CopyProvider>
     </div>
   )
 }

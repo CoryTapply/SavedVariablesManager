@@ -1,5 +1,5 @@
 import type { DiscoveredAccounts } from '@shared/addonTypes'
-import { ADDON_GROUPS } from './addonGroups'
+import { ADDON_GROUPS, findAddonGroup } from './addonGroups'
 
 export interface AddonOption {
   addonId: string
@@ -56,4 +56,26 @@ export function computeAddonOptions(accounts: DiscoveredAccounts | null): AddonO
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 
   return { cards, rest }
+}
+
+/** Sort bucket for the addon dropdown: Zerpy* first, then predefined groups (e.g. EllesmereUI),
+ * then everything else, with Blizzard_* last. */
+function sortBucket(entry: { addonId: string; label: string }): number {
+  const lower = entry.label.toLowerCase()
+  if (lower.startsWith('zerpy')) return 0
+  if (findAddonGroup(entry.addonId)) return 1
+  if (lower.startsWith('blizzard_')) return 3
+  return 2
+}
+
+/** Every addon option (priority cards, groups and the rest) as one flat list for the addon
+ * dropdown, ordered by `sortBucket` and alphabetical within each bucket. */
+export function sortedAddonEntries(options: AddonOptions): Array<{ addonId: string; label: string }> {
+  return [
+    ...options.cards.map((c) => ({ addonId: c.addonId, label: c.label })),
+    ...options.rest.map((a) => ({ addonId: a.addonId, label: a.displayName }))
+  ].sort(
+    (x, y) =>
+      sortBucket(x) - sortBucket(y) || x.label.localeCompare(y.label, undefined, { sensitivity: 'base' })
+  )
 }

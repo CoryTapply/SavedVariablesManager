@@ -1,9 +1,9 @@
 import React from 'react'
-import type { DiscoveredAccounts } from '@shared/addonTypes'
+import type { DiscoveredAccounts, SavedAddonGroup } from '@shared/addonTypes'
 import { Panel } from '../surfaces/Panel'
 import { Button } from '../buttons/Button'
 import type { AddonOptions } from '../../lib/addonPriority'
-import type { AccountLabel } from '../../state/ComparisonContext'
+import type { AccountLabel } from '../../state/CopyContext'
 import { AddonSelect } from './AddonSelect'
 import { AccountSelect } from './AccountSelect'
 
@@ -11,6 +11,11 @@ interface CommandBarProps {
   addonOptions: AddonOptions
   selectedAddonId: string
   onAddonChange: (addonId: string) => void
+  checkedAddonIds: string[]
+  onToggleCheckedAddon: (addonId: string) => void
+  onClearCheckedAddons: () => void
+  savedGroups: SavedAddonGroup[]
+  onDeleteSavedGroup: (id: string) => void
   accounts: DiscoveredAccounts['accounts']
   accountNameA: string
   accountNameB: string
@@ -22,9 +27,6 @@ interface CommandBarProps {
   hasFileA: boolean
   hasFileB: boolean
   addonLabel: string
-  canCompare: boolean
-  comparing: boolean
-  onCompare: () => void
   canCopy: boolean
   copying: boolean
   onCopy: () => void
@@ -47,11 +49,16 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
 
 /** The idle-state command bar - README §1.2's core change: one horizontal row replacing the
  * old two-stacked-cards layout. Flavor lives above this (in the header row); everything else
- * needed to compare or copy lives here. */
+ * needed to copy lives here. */
 export function CommandBar({
   addonOptions,
   selectedAddonId,
   onAddonChange,
+  checkedAddonIds,
+  onToggleCheckedAddon,
+  onClearCheckedAddons,
+  savedGroups,
+  onDeleteSavedGroup,
   accounts,
   accountNameA,
   accountNameB,
@@ -62,9 +69,6 @@ export function CommandBar({
   hasFileA,
   hasFileB,
   addonLabel,
-  canCompare,
-  comparing,
-  onCompare,
   canCopy,
   copying,
   onCopy
@@ -76,7 +80,16 @@ export function CommandBar({
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <GroupLabel>Addon</GroupLabel>
-        <AddonSelect options={addonOptions} value={selectedAddonId} onChange={onAddonChange} />
+        <AddonSelect
+          options={addonOptions}
+          value={selectedAddonId}
+          onChange={onAddonChange}
+          checkedIds={checkedAddonIds}
+          onToggleChecked={onToggleCheckedAddon}
+          onClearChecked={onClearCheckedAddons}
+          savedGroups={savedGroups}
+          onDeleteSavedGroup={onDeleteSavedGroup}
+        />
       </div>
 
       <span style={{ width: 1, height: 28, background: 'var(--zp-line)', flex: '0 0 auto' }} />
@@ -115,10 +128,7 @@ export function CommandBar({
 
       <div style={{ flex: 1 }} />
 
-      <Button intent="primary" disabled={!canCompare} loading={comparing} onClick={onCompare}>
-        Compare
-      </Button>
-      <Button intent="ghost" disabled={!canCopy} loading={copying} onClick={onCopy}>
+      <Button intent="primary" disabled={!canCopy} loading={copying} onClick={onCopy}>
         Copy A → B
       </Button>
     </Panel>

@@ -2,12 +2,9 @@
 
 A desktop app (Electron + React/TypeScript) for World of Warcraft players who run
 multiple game accounts and want to keep addon configuration in sync between them. It
-reads addon `SavedVariables` Lua files directly out of the WoW install folder, compares
-the same addon's file between two accounts, and shows a structured, field-level diff —
-then optionally copies one account's file over the other's (with an automatic backup).
-
-The first and primary supported addon is **WeakAuras**, with a generic file-level diff
-as a fallback for any other addon.
+finds addon `SavedVariables` Lua files directly in the WoW install folder and copies
+one account's files over another's — a single addon, a predefined group (e.g. EllesmereUI),
+or any set of addons ticked in the addon picker — backing up every file it overwrites.
 
 This is a solo-user, fully local, offline desktop tool — no server, no accounts, no
 network calls. Everything happens against files already on your own disk.

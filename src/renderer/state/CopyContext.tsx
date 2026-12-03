@@ -1,61 +1,21 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react'
-import type { AccountMetaMap, DiscoveredAccounts } from '@shared/addonTypes'
-import type { ComparisonResult } from '@shared/diffTypes'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import type { AccountMetaMap, DiscoveredAccounts, SavedAddonGroup } from '@shared/addonTypes'
 import { invoke } from '../lib/ipc'
-import type { FileSelection } from './fileSelection'
-import { findAddonGroup, type AddonGroup } from '../lib/addonGroups'
+import { CHECKED_GROUP_ID, SAVED_GROUP_ID_PREFIX, findAddonGroup, groupFromAddonIds, type AddonGroup } from '../lib/addonGroups'
 
 export interface WowFlavorOption {
   flavor: string
   label: string
 }
 
-export type CompareFilter = 'all' | 'added' | 'removed' | 'changed'
-
-interface CompareState {
-  compared: boolean
-  filter: CompareFilter
-  query: string
-  selectedAuraId: string | null
-}
-
-type CompareAction =
-  | { type: 'compared' }
-  | { type: 'changeSelection' }
-  | { type: 'toggleFilter'; kind: Exclude<CompareFilter, 'all'> }
-  | { type: 'setFilter'; filter: CompareFilter }
-  | { type: 'clearFilter' }
-  | { type: 'setQuery'; query: string }
-  | { type: 'selectAura'; id: string | null }
-
-const initialCompareState: CompareState = { compared: false, filter: 'all', query: '', selectedAuraId: null }
-
-function compareReducer(state: CompareState, action: CompareAction): CompareState {
-  switch (action.type) {
-    case 'compared':
-      return { ...state, compared: true }
-    case 'changeSelection':
-      // Preserves A/B/addon/flavor/selectedAuraId - only the compared flag and filter reset.
-      return { ...state, compared: false, filter: 'all' }
-    case 'toggleFilter':
-      return { ...state, filter: state.filter === action.kind ? 'all' : action.kind }
-    case 'setFilter':
-      return { ...state, filter: action.filter }
-    case 'clearFilter':
-      return { ...state, filter: 'all' }
-    case 'setQuery':
-      return { ...state, query: action.query }
-    case 'selectAura':
-      return { ...state, selectedAuraId: action.id }
-    default:
-      return state
-  }
-}
-
-export interface GroupCopyItem {
+/** One SavedVariables file that Copy A → B will write: account A's file and where it lands in
+ * account B. */
+export interface CopyItem {
   addonId: string
   source: string
   destination: string
+  /** Account B already has this file, so copying overwrites it (after a backup). */
+  overwrites: boolean
 }
 
 export interface AccountLabel {
@@ -63,7 +23,7 @@ export interface AccountLabel {
   sub?: string
 }
 
-interface ComparisonContextValue {
+interface CopyContextValue {
   wowRoot: string | null
   accounts: DiscoveredAccounts | null
   loadingAccounts: boolean
@@ -72,35 +32,32 @@ interface ComparisonContextValue {
   flavorOptions: WowFlavorOption[]
   selectedFlavor: string | null
   setSelectedFlavor: (flavor: string) => void
-  comparisonResult: ComparisonResult | null
-  comparing: boolean
-  compareError: string | null
-  runComparison: () => Promise<void>
-  changeSelection: () => void
   selectedAddonId: string
   setSelectedAddonId: (addonId: string) => void
-  fileA: FileSelection | null
-  fileB: FileSelection | null
+  /** Addons ticked in the addon dropdown's checkboxes. When non-empty they form an ad-hoc
+   * group that takes precedence over `selectedAddonId`. */
+  checkedAddonIds: string[]
+  toggleCheckedAddon: (addonId: string) => void
+  clearCheckedAddons: () => void
+  /** User-named addon sets, shown at the top of the addon dropdown. A saved group is selected
+   * like any addon, via `setSelectedAddonId(group.id)`. */
+  savedGroups: SavedAddonGroup[]
+  /** Saves the currently ticked addons as a named group and selects it. */
+  saveCheckedAsGroup: (name: string) => Promise<void>
+  deleteSavedGroup: (id: string) => Promise<void>
+  /** Set when the selection covers several files - a predefined group from ADDON_GROUPS, a
+   * saved group, or the ad-hoc group of `checkedAddonIds` - rather than a single addon. */
+  selectedGroup: AddonGroup | null
+  /** Whether a discovered file belongs to the current selection (single addon or group). */
+  matchesSelection: (addonId: string) => boolean
   accountNameA: string
   setAccountNameA: (name: string) => void
   accountNameB: string
   setAccountNameB: (name: string) => void
   swapAccounts: () => void
-  copyDestination: FileSelection | null
-  /** Set when the selected "addon" is an AddonGroup (copy-only) rather than a single file. */
-  selectedGroup: AddonGroup | null
-  /** Account A's files belonging to `selectedGroup`, each paired with where it lands in
-   * account B. Empty when no group is selected or account A has none of its files. */
-  groupCopyItems: GroupCopyItem[]
-  compared: boolean
-  filter: CompareFilter
-  toggleFilter: (kind: Exclude<CompareFilter, 'all'>) => void
-  setFilter: (filter: CompareFilter) => void
-  clearFilter: () => void
-  query: string
-  setQuery: (query: string) => void
-  selectedAuraId: string | null
-  selectAura: (id: string | null) => void
+  /** Account A's files in the current selection, each paired with where it lands in account B.
+   * Empty when either account is unset or account A has none of the selected files. */
+  copyItems: CopyItem[]
   settingsOpen: boolean
   openSettings: () => void
   closeSettings: () => void
@@ -110,7 +67,7 @@ interface ComparisonContextValue {
   sortedAccounts: (accounts: DiscoveredAccounts['accounts']) => DiscoveredAccounts['accounts']
 }
 
-const ComparisonContext = createContext<ComparisonContextValue | null>(null)
+const CopyContext = createContext<CopyContextValue | null>(null)
 
 /** Best-effort default when the user has never picked a flavor before: prefer whichever
  * discovered flavor folder is the Anniversary/Classic Era one, since that's what this app's
@@ -133,21 +90,19 @@ function joinPath(dir: string, fileName: string): string {
   return dir.endsWith(sep) ? `${dir}${fileName}` : `${dir}${sep}${fileName}`
 }
 
-export function ComparisonProvider({ children }: { children: React.ReactNode }) {
+export function CopyProvider({ children }: { children: React.ReactNode }) {
   const [wowRoot, setWowRoot] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<DiscoveredAccounts | null>(null)
   const [loadingAccounts, setLoadingAccounts] = useState(false)
   const [flavorPreference, setFlavorPreference] = useState<string | null>(null)
   const [selectedFlavor, setSelectedFlavorState] = useState<string | null>(null)
-  const [comparisonResult, setComparisonResult] = useState<ComparisonResult | null>(null)
-  const [comparing, setComparing] = useState(false)
-  const [compareError, setCompareError] = useState<string | null>(null)
   const [selectedAddonId, setSelectedAddonIdState] = useState<string>('')
+  const [checkedAddonIds, setCheckedAddonIds] = useState<string[]>([])
+  const [savedGroups, setSavedGroups] = useState<SavedAddonGroup[]>([])
   const [accountNameA, setAccountNameAState] = useState<string>('')
   const [accountNameB, setAccountNameBState] = useState<string>('')
   const [accountMeta, setAccountMetaState] = useState<AccountMetaMap>({})
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [compareState, dispatch] = useReducer(compareReducer, initialCompareState)
 
   const flavorOptions = useMemo<WowFlavorOption[]>(() => {
     if (!accounts) return []
@@ -186,7 +141,7 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
   // as setSelectedFlavor, so re-launching the app lands back on the same pair.
   const persistSelection = useCallback((addonId: string, a: string, b: string) => {
     if (!addonId && !a && !b) return
-    void invoke('compare:setSelectionPreference', { addonId, accountA: a, accountB: b })
+    void invoke('selection:setPreference', { addonId, accountA: a, accountB: b })
   }, [])
 
   const setSelectedAddonId = useCallback(
@@ -218,13 +173,15 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     void (async () => {
-      const [root, savedFlavor, savedSelection, savedAccountMeta] = await Promise.all([
+      const [root, savedFlavor, savedSelection, savedAccountMeta, storedGroups] = await Promise.all([
         invoke('wow:getRoot', undefined),
         invoke('wow:getFlavorPreference', undefined),
-        invoke('compare:getSelectionPreference', undefined),
-        invoke('settings:getAccountMeta', undefined)
+        invoke('selection:getPreference', undefined),
+        invoke('settings:getAccountMeta', undefined),
+        invoke('groups:get', undefined)
       ])
       setWowRoot(root)
+      setSavedGroups(storedGroups)
       setFlavorPreference(savedFlavor)
       setAccountMetaState(savedAccountMeta)
       if (savedSelection) {
@@ -244,75 +201,91 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
     }
   }, [refreshAccounts])
 
-  // The addon is chosen once for both sides, so each side's "file" is always a pure function of
-  // (accounts, that side's account name, the shared addon id) - never picked directly.
-  const resolveFile = useCallback(
-    (accountName: string): FileSelection | null => {
-      if (!accountName || !selectedAddonId) return null
-      const account = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountName)
-      const file = account?.files.find((f) => f.addonId === selectedAddonId)
-      return file
-        ? { filePath: file.filePath, label: file.displayName, depth: file.depth, fileSizeBytes: file.fileSizeBytes }
-        : null
+  // The first tick starts from whatever the dropdown already shows as ticked - the selected saved
+  // group's addons, a predefined group's member addons (so one can be unticked), or the single
+  // selected addon - rather than from nothing. No group itself is ever changed by this.
+  const toggleCheckedAddon = useCallback(
+    (addonId: string) => {
+      setCheckedAddonIds((prev) => {
+        let base = prev
+        if (base.length === 0) {
+          const saved = savedGroups.find((g) => g.id === selectedAddonId)
+          const predefined = findAddonGroup(selectedAddonId)
+          if (saved) base = saved.addonIds
+          else if (predefined) {
+            const ids = new Set<string>()
+            for (const account of accounts?.accounts ?? []) {
+              if (account.flavor !== selectedFlavor) continue
+              for (const f of account.files) if (predefined.matches(f.addonId)) ids.add(f.addonId)
+            }
+            base = Array.from(ids)
+          } else if (selectedAddonId) base = [selectedAddonId]
+        }
+        return base.includes(addonId) ? base.filter((id) => id !== addonId) : [...base, addonId]
+      })
     },
-    [accounts, selectedAddonId, selectedFlavor]
+    [savedGroups, selectedAddonId, accounts, selectedFlavor]
   )
-  const fileA = useMemo(() => resolveFile(accountNameA), [resolveFile, accountNameA])
-  const fileB = useMemo(() => resolveFile(accountNameB), [resolveFile, accountNameB])
+  const clearCheckedAddons = useCallback(() => setCheckedAddonIds([]), [])
 
-  // Account B doesn't need an existing file for the addon to be a valid copy destination - only
-  // comparison requires a real file on both sides. When it has none yet, fall back to where that
-  // file would land (its SavedVariables folder + account A's file name).
-  const copyDestination = useMemo<FileSelection | null>(() => {
-    if (fileB) return fileB
-    if (!fileA || !accountNameB) return null
-    const accountBEntry = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameB)
-    if (!accountBEntry?.savedVariablesDir) return null
-    const fileName = basename(fileA.filePath)
-    return { filePath: joinPath(accountBEntry.savedVariablesDir, fileName), label: fileName }
-  }, [fileB, fileA, accountNameB, accounts, selectedFlavor])
+  const saveCheckedAsGroup = useCallback(
+    async (name: string) => {
+      const group: SavedAddonGroup = { id: `${SAVED_GROUP_ID_PREFIX}${crypto.randomUUID()}`, name, addonIds: checkedAddonIds }
+      const next = [...savedGroups, group]
+      setSavedGroups(next)
+      setCheckedAddonIds([])
+      setSelectedAddonId(group.id)
+      await invoke('groups:set', next)
+    },
+    [checkedAddonIds, savedGroups, setSelectedAddonId]
+  )
 
-  const selectedGroup = useMemo(() => findAddonGroup(selectedAddonId) ?? null, [selectedAddonId])
-  const groupCopyItems = useMemo<GroupCopyItem[]>(() => {
-    if (!selectedGroup || !accountNameA || !accountNameB) return []
+  const deleteSavedGroup = useCallback(
+    async (id: string) => {
+      const next = savedGroups.filter((g) => g.id !== id)
+      setSavedGroups(next)
+      // Clearing the selection lets CopyScreen fall back to the default addon.
+      if (selectedAddonId === id) setSelectedAddonId('')
+      await invoke('groups:set', next)
+    },
+    [savedGroups, selectedAddonId, setSelectedAddonId]
+  )
+
+  const selectedGroup = useMemo<AddonGroup | null>(() => {
+    if (checkedAddonIds.length > 0) {
+      const label = `${checkedAddonIds.length} ${checkedAddonIds.length === 1 ? 'addon' : 'addons'}`
+      return groupFromAddonIds(CHECKED_GROUP_ID, label, checkedAddonIds)
+    }
+    const saved = savedGroups.find((g) => g.id === selectedAddonId)
+    if (saved) return groupFromAddonIds(saved.id, saved.name, saved.addonIds)
+    return findAddonGroup(selectedAddonId) ?? null
+  }, [checkedAddonIds, selectedAddonId, savedGroups])
+
+  const matchesSelection = useCallback(
+    (addonId: string) => (selectedGroup ? selectedGroup.matches(addonId) : addonId === selectedAddonId),
+    [selectedGroup, selectedAddonId]
+  )
+
+  const copyItems = useMemo<CopyItem[]>(() => {
+    if (!accountNameA || !accountNameB) return []
     const accountA = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameA)
     const accountB = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameB)
     if (!accountA || !accountB?.savedVariablesDir) return []
     return accountA.files
-      .filter((f) => selectedGroup.matches(f.addonId))
-      .map((f) => ({
-        addonId: f.addonId,
-        source: f.filePath,
-        destination: joinPath(accountB.savedVariablesDir, basename(f.filePath))
-      }))
-  }, [selectedGroup, accountNameA, accountNameB, accounts, selectedFlavor])
-
-  const runComparison = useCallback(async () => {
-    if (!fileA || !fileB) return
-    setComparing(true)
-    setCompareError(null)
-    try {
-      const result = await invoke('compare:run', { fileA: fileA.filePath, fileB: fileB.filePath })
-      setComparisonResult(result)
-      dispatch({ type: 'compared' })
-    } catch (err) {
-      setCompareError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setComparing(false)
-    }
-  }, [fileA, fileB])
-
-  const changeSelection = useCallback(() => {
-    dispatch({ type: 'changeSelection' })
-  }, [])
-
-  const toggleFilter = useCallback((kind: Exclude<CompareFilter, 'all'>) => {
-    dispatch({ type: 'toggleFilter', kind })
-  }, [])
-  const setFilter = useCallback((filter: CompareFilter) => dispatch({ type: 'setFilter', filter }), [])
-  const clearFilter = useCallback(() => dispatch({ type: 'clearFilter' }), [])
-  const setQuery = useCallback((query: string) => dispatch({ type: 'setQuery', query }), [])
-  const selectAura = useCallback((id: string | null) => dispatch({ type: 'selectAura', id }), [])
+      .filter((f) => matchesSelection(f.addonId))
+      .map((f) => {
+        // Reuse account B's real path when it already has the file, so a filename that differs
+        // only in case still overwrites it rather than landing beside it.
+        const existing = accountB.files.find((b) => b.addonId === f.addonId)
+        return {
+          addonId: f.addonId,
+          source: f.filePath,
+          destination: existing?.filePath ?? joinPath(accountB.savedVariablesDir, basename(f.filePath)),
+          overwrites: Boolean(existing)
+        }
+      })
+      .sort((x, y) => basename(x.source).localeCompare(basename(y.source)))
+  }, [matchesSelection, accountNameA, accountNameB, accounts, selectedFlavor])
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -347,7 +320,7 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
   )
 
   return (
-    <ComparisonContext.Provider
+    <CopyContext.Provider
       value={{
         wowRoot,
         accounts,
@@ -357,32 +330,22 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
         flavorOptions,
         selectedFlavor,
         setSelectedFlavor,
-        comparisonResult,
-        comparing,
-        compareError,
-        runComparison,
-        changeSelection,
         selectedAddonId,
         setSelectedAddonId,
-        fileA,
-        fileB,
+        checkedAddonIds,
+        toggleCheckedAddon,
+        clearCheckedAddons,
+        savedGroups,
+        saveCheckedAsGroup,
+        deleteSavedGroup,
+        selectedGroup,
+        matchesSelection,
         accountNameA,
         setAccountNameA,
         accountNameB,
         setAccountNameB,
         swapAccounts,
-        copyDestination,
-        selectedGroup,
-        groupCopyItems,
-        compared: compareState.compared,
-        filter: compareState.filter,
-        toggleFilter,
-        setFilter,
-        clearFilter,
-        query: compareState.query,
-        setQuery,
-        selectedAuraId: compareState.selectedAuraId,
-        selectAura,
+        copyItems,
         settingsOpen,
         openSettings,
         closeSettings,
@@ -393,12 +356,12 @@ export function ComparisonProvider({ children }: { children: React.ReactNode }) 
       }}
     >
       {children}
-    </ComparisonContext.Provider>
+    </CopyContext.Provider>
   )
 }
 
-export function useComparison(): ComparisonContextValue {
-  const ctx = useContext(ComparisonContext)
-  if (!ctx) throw new Error('useComparison must be used within a ComparisonProvider')
+export function useCopy(): CopyContextValue {
+  const ctx = useContext(CopyContext)
+  if (!ctx) throw new Error('useCopy must be used within a CopyProvider')
   return ctx
 }

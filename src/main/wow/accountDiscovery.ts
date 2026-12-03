@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AccountServerCharacters, DiscoveredAccounts, DiscoveredAddonFile, WowFlavor } from '@shared/addonTypes'
-import { resolveAnalyzer } from '../addons/addonRegistry'
 
 /** Known Battle.net flavor-folder names -> friendly label. Not exhaustive by design - any
  * folder containing `WTF` is treated as a valid flavor root (see findFlavorRoots), this map
@@ -90,13 +89,12 @@ export function discoverAccounts(wowRoot: string): DiscoveredAccounts {
           }
           if (!stat.isFile()) continue
 
-          const analyzer = resolveAnalyzer(filePath)
+          const displayName = fileName.replace(/\.lua$/i, '')
           files.push({
             accountName,
             flavor,
-            addonId: analyzer.id,
-            displayName: analyzer.displayName,
-            depth: analyzer.depth,
+            addonId: displayName.toLowerCase(),
+            displayName,
             filePath,
             fileMtimeMs: stat.mtimeMs,
             fileSizeBytes: stat.size
@@ -105,8 +103,7 @@ export function discoverAccounts(wowRoot: string): DiscoveredAccounts {
       }
 
       // Listed even with zero files - a freshly-created account is still a valid copy
-      // destination (see SelectFilesScreen's copy-to-account-B flow), just not a valid
-      // comparison side.
+      // destination.
       accounts.push({ accountName, flavor, flavorLabel: label, accountDir, savedVariablesDir: savedVarsDir, files })
     }
   }

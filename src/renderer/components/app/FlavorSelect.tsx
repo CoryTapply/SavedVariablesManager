@@ -1,5 +1,5 @@
 import React from 'react'
-import type { WowFlavorOption } from '../../state/ComparisonContext'
+import type { WowFlavorOption } from '../../state/CopyContext'
 import { useDropdown } from '../../lib/useDropdown'
 
 interface FlavorSelectProps {

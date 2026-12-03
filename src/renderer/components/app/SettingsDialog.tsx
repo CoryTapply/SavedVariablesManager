@@ -4,7 +4,7 @@ import { Dialog } from '../feedback/Dialog'
 import { Field } from '../forms/Field'
 import { Button } from '../buttons/Button'
 import { Input } from '../forms/Input'
-import { useComparison } from '../../state/ComparisonContext'
+import { useCopy } from '../../state/CopyContext'
 import { invoke } from '../../lib/ipc'
 
 const RELEASES_TAGS_URL = 'https://github.com/CoryTapply/SavedVariablesManager/tags'
@@ -32,7 +32,7 @@ function PathRow({ path, loading, onChange, chooseLabel }: { path: string | null
 }
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const { wowRoot, chooseWowRoot, accounts, flavorOptions, selectedFlavor, accountMeta, saveAccountMeta } = useComparison()
+  const { wowRoot, chooseWowRoot, accounts, flavorOptions, selectedFlavor, accountMeta, saveAccountMeta } = useCopy()
   const [backupsDir, setBackupsDir] = useState<string | null>(null)
   const [loadingBackupsDir, setLoadingBackupsDir] = useState(true)
   const [draft, setDraft] = useState<AccountMetaMap>(accountMeta)
@@ -58,7 +58,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     if (chosen) setBackupsDir(chosen)
   }
 
-  // Only the flavor picked in the compare screen's flavor selector - an account folder is
+  // Only the flavor picked in the main screen's flavor selector - an account folder is
   // per-flavor on disk, so mixing flavors here would either show the wrong characters or
   // require disambiguating every row by flavor for no benefit (the selector already scopes
   // the rest of the app to one flavor at a time).

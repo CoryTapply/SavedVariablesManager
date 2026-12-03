@@ -1,14 +1,15 @@
 import { app } from 'electron'
 import { join } from 'node:path'
 import Store from 'electron-store'
-import type { AccountMetaMap, CompareSelectionPreference } from '@shared/addonTypes'
+import type { AccountMetaMap, SavedAddonGroup, SelectionPreference } from '@shared/addonTypes'
 
 interface StoreSchema {
   wowRoot: string | null
   flavorPreference: string | null
   backupsDir: string | null
   accountMeta: AccountMetaMap
-  selectionPreference: CompareSelectionPreference | null
+  selectionPreference: SelectionPreference | null
+  addonGroups: SavedAddonGroup[]
 }
 
 export const appStore = new Store<StoreSchema>({
@@ -17,7 +18,8 @@ export const appStore = new Store<StoreSchema>({
     flavorPreference: null,
     backupsDir: null,
     accountMeta: {},
-    selectionPreference: null
+    selectionPreference: null,
+    addonGroups: []
   }
 })
 
@@ -58,10 +60,18 @@ export function setAccountMeta(next: AccountMetaMap): void {
   appStore.set('accountMeta', next)
 }
 
-export function getSelectionPreference(): CompareSelectionPreference | null {
+export function getSelectionPreference(): SelectionPreference | null {
   return appStore.get('selectionPreference')
 }
 
-export function setSelectionPreference(next: CompareSelectionPreference): void {
+export function setSelectionPreference(next: SelectionPreference): void {
   appStore.set('selectionPreference', next)
+}
+
+export function getAddonGroups(): SavedAddonGroup[] {
+  return appStore.get('addonGroups')
+}
+
+export function setAddonGroups(next: SavedAddonGroup[]): void {
+  appStore.set('addonGroups', next)
 }

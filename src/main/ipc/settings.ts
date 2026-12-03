@@ -1,12 +1,14 @@
 import { app, ipcMain, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import type { AccountMetaMap, CompareSelectionPreference } from '@shared/addonTypes'
+import type { AccountMetaMap, SavedAddonGroup, SelectionPreference } from '@shared/addonTypes'
 import {
   getBackupsDir,
   setBackupsDir,
   getAccountMeta,
   setAccountMeta,
   getSelectionPreference,
-  setSelectionPreference
+  setSelectionPreference,
+  getAddonGroups,
+  setAddonGroups
 } from './store'
 
 function windowFor(event: IpcMainInvokeEvent): BrowserWindow | undefined {
@@ -36,9 +38,15 @@ export function registerSettingsHandlers(): void {
     setAccountMeta(next)
   })
 
-  ipcMain.handle('compare:getSelectionPreference', async () => getSelectionPreference())
+  ipcMain.handle('selection:getPreference', async () => getSelectionPreference())
 
-  ipcMain.handle('compare:setSelectionPreference', async (_event, next: CompareSelectionPreference) => {
+  ipcMain.handle('selection:setPreference', async (_event, next: SelectionPreference) => {
     setSelectionPreference(next)
+  })
+
+  ipcMain.handle('groups:get', async () => getAddonGroups())
+
+  ipcMain.handle('groups:set', async (_event, next: SavedAddonGroup[]) => {
+    setAddonGroups(next)
   })
 }
