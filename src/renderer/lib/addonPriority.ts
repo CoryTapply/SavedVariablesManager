@@ -1,5 +1,5 @@
 import type { DiscoveredAccounts } from '@shared/addonTypes'
-import { ADDON_GROUPS, ELLESMERE_ADDON_ID, ELLESMERE_SPECS_ID, findAddonGroup } from './addonGroups'
+import { ADDON_GROUPS, ELLESMERE_ADDON_ID, ELLESMERE_SPECS_ID, findAddonGroup, isEllesmereFile } from './addonGroups'
 
 export interface AddonOption {
   addonId: string
@@ -53,7 +53,7 @@ export function computeAddonOptions(accounts: DiscoveredAccounts | null): AddonO
   if (byId.has(ELLESMERE_ADDON_ID)) cards.push({ addonId: ELLESMERE_SPECS_ID, label: 'EllesmereUI CDM & Click Cast' })
 
   const rest = Array.from(byId.values())
-    .filter((a) => !cardIds.has(a.addonId))
+    .filter((a) => !cardIds.has(a.addonId) && !isEllesmereFile(a.addonId))
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 
   return { cards, rest }

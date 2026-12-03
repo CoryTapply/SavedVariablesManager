@@ -24,7 +24,7 @@ export interface CopyItem {
   destination: string
   /** Account B already has this file, so copying overwrites it (after a backup). */
   overwrites: boolean
-  /** EllesmereUI.lua copied by the "all but spec CDM & click cast" group: B's per-spec setups stay. */
+  /** EllesmereUI.lua copied by the "EllesmereUI" group: B's per-spec CDM and click cast setups stay. */
   keepDestinationSpecData: boolean
 }
 
@@ -215,29 +215,22 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
   }, [refreshAccounts])
 
   // The first tick starts from whatever the dropdown already shows as ticked - the selected saved
-  // group's addons, a predefined group's member addons (so one can be unticked), or the single
-  // selected addon - rather than from nothing. No group itself is ever changed by this.
+  // group's addons, a predefined group, or the single selected addon - rather than from nothing.
+  // A predefined group stays a group (not its member files), so its copy rules, like EllesmereUI
+  // keeping B's per-spec setups, still apply. No group itself is ever changed by this.
   const toggleCheckedAddon = useCallback(
     (addonId: string) => {
       setCheckedAddonIds((prev) => {
         let base = prev
         if (base.length === 0) {
           const saved = savedGroups.find((g) => g.id === selectedAddonId)
-          const predefined = findAddonGroup(selectedAddonId)
           if (saved) base = saved.addonIds
-          else if (predefined) {
-            const ids = new Set<string>()
-            for (const account of accounts?.accounts ?? []) {
-              if (account.flavor !== selectedFlavor) continue
-              for (const f of account.files) if (predefined.matches(f.addonId)) ids.add(f.addonId)
-            }
-            base = Array.from(ids)
-          } else if (selectedAddonId && selectedAddonId !== ELLESMERE_SPECS_ID) base = [selectedAddonId]
+          else if (selectedAddonId && selectedAddonId !== ELLESMERE_SPECS_ID) base = [selectedAddonId]
         }
         return base.includes(addonId) ? base.filter((id) => id !== addonId) : [...base, addonId]
       })
     },
-    [savedGroups, selectedAddonId, accounts, selectedFlavor]
+    [savedGroups, selectedAddonId]
   )
   const clearCheckedAddons = useCallback(() => setCheckedAddonIds([]), [])
 

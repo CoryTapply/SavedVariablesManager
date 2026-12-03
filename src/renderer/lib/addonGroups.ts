@@ -25,10 +25,17 @@ export const ELLESMERE_SPECS_ID = 'special:ellesmere-specs'
 /** The one file that holds all of EllesmereUI's settings - see [[ellesmereui-savedvariables-layout]]. */
 export const ELLESMERE_ADDON_ID = 'ellesmereui'
 
+/** EllesmereUI's own files (EllesmereUI.lua and the per-module ones). They're offered only through
+ * the "EllesmereUI" group and the per-spec entry, never one by one: copying EllesmereUI.lua whole
+ * would overwrite B's per-spec CDM and click cast setups. */
+export function isEllesmereFile(addonId: string): boolean {
+  return addonId.startsWith(ELLESMERE_ADDON_ID)
+}
+
 export const ADDON_GROUPS: AddonGroup[] = [
   {
     id: `${GROUP_ID_PREFIX}ellesmereui`,
-    label: 'EllesmereUI (all but spec CDM & click cast)',
+    label: 'EllesmereUI',
     // Everything shared - bars, bar styling, positions, anchors, click cast's global bindings - is
     // copied. Per-spec CDM abilities/settings and class click cast bindings are moved separately
     // (the "EllesmereUI CDM & Click Cast" entry), so B's are kept: all of it lives inside

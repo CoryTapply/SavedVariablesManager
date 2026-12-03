@@ -189,7 +189,7 @@ export function copyEllesmereSpecs(
 }
 
 /**
- * "EllesmereUI (all but spec CDM & click cast)": the result is A's whole file - bars, bar styling,
+ * The "EllesmereUI" group's copy of EllesmereUI.lua: the result is A's whole file - bars, bar styling,
  * positions, anchors, click cast's global bindings and switches all included - except the data
  * EllesmereUI keys by spec, which stays B's (or is absent where B has none):
  * - `clickCast.specs` (class/spec click cast bindings),
