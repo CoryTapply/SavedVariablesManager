@@ -1,5 +1,5 @@
 import type { DiscoveredAccounts } from '@shared/addonTypes'
-import { ADDON_GROUPS, findAddonGroup } from './addonGroups'
+import { ADDON_GROUPS, ELLESMERE_ADDON_ID, ELLESMERE_SPECS_ID, findAddonGroup } from './addonGroups'
 
 export interface AddonOption {
   addonId: string
@@ -50,6 +50,7 @@ export function computeAddonOptions(accounts: DiscoveredAccounts | null): AddonO
   for (const group of ADDON_GROUPS) {
     if (Array.from(byId.keys()).some(group.matches)) cards.push({ addonId: group.id, label: group.label })
   }
+  if (byId.has(ELLESMERE_ADDON_ID)) cards.push({ addonId: ELLESMERE_SPECS_ID, label: 'EllesmereUI CDM & Click Cast' })
 
   const rest = Array.from(byId.values())
     .filter((a) => !cardIds.has(a.addonId))
@@ -63,7 +64,7 @@ export function computeAddonOptions(accounts: DiscoveredAccounts | null): AddonO
 function sortBucket(entry: { addonId: string; label: string }): number {
   const lower = entry.label.toLowerCase()
   if (lower.startsWith('zerpy')) return 0
-  if (findAddonGroup(entry.addonId)) return 1
+  if (findAddonGroup(entry.addonId) || entry.addonId === ELLESMERE_SPECS_ID) return 1
   if (lower.startsWith('blizzard_')) return 3
   return 2
 }

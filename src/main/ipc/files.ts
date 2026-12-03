@@ -1,8 +1,9 @@
-import { existsSync, copyFileSync, mkdirSync, constants } from 'node:fs'
+import { existsSync, copyFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync, constants } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { ipcMain, dialog, shell, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import type { CopyFileRequest, CopyFileResponse, CopyAddonFileRequest, CopyAddonFileResponse } from '@shared/ipcContract'
 import { getBackupsDir } from './store'
+import { copyEllesmereKeepingSpecData } from '../ellesmere/specCopy'
 
 function windowFor(event: IpcMainInvokeEvent): BrowserWindow | undefined {
   return BrowserWindow.fromWebContents(event.sender) ?? undefined
@@ -20,6 +21,36 @@ function accountBackupSuffix(accountName: string): string {
 function backupTimestamp(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`
+}
+
+/** Copies `destination` into the backups folder before it gets overwritten, named after the
+ * addon, the account it belongs to and the time. */
+export function backupFile(destination: string, addonId: string, accountName: string): string {
+  const backupsDir = getBackupsDir()
+  mkdirSync(backupsDir, { recursive: true })
+  const backupPath = join(
+    backupsDir,
+    `${addonId}_${accountBackupSuffix(accountName)}_${backupTimestamp(new Date())}.lua`
+  )
+  copyFileSync(destination, backupPath)
+  return backupPath
+}
+
+/** Writes beside the file and renames over it, so a failure part-way never leaves a truncated
+ * file behind. `latin1` keeps SavedVariables bytes exact - see ellesmere/luaTable.ts. */
+export function writeFileAtomic(path: string, text: string): void {
+  const tempPath = `${path}.svm-tmp`
+  try {
+    writeFileSync(tempPath, text, 'latin1')
+    renameSync(tempPath, path)
+  } catch (err) {
+    try {
+      unlinkSync(tempPath)
+    } catch {
+      // nothing to clean up
+    }
+    throw err
+  }
 }
 
 export function registerFileHandlers(): void {
@@ -52,14 +83,21 @@ export function registerFileHandlers(): void {
   ipcMain.handle('file:copyAddonFile', async (_event, req: CopyAddonFileRequest): Promise<CopyAddonFileResponse> => {
     try {
       let backupPath: string | null = null
-      if (existsSync(req.destination)) {
-        const backupsDir = getBackupsDir()
-        mkdirSync(backupsDir, { recursive: true })
-        backupPath = join(
-          backupsDir,
-          `${req.addonId}_${accountBackupSuffix(req.destinationAccountName)}_${backupTimestamp(new Date())}.lua`
+      if (req.keepDestinationSpecData) {
+        // Merge first: if either file can't be read or the result fails verification, nothing
+        // is backed up or written.
+        const destExists = existsSync(req.destination)
+        const merged = copyEllesmereKeepingSpecData(
+          readFileSync(req.source, 'latin1'),
+          destExists ? readFileSync(req.destination, 'latin1') : null
         )
-        copyFileSync(req.destination, backupPath)
+        if (destExists) backupPath = backupFile(req.destination, req.addonId, req.destinationAccountName)
+        else mkdirSync(dirname(req.destination), { recursive: true })
+        writeFileAtomic(req.destination, merged)
+        return { ok: true, backupPath }
+      }
+      if (existsSync(req.destination)) {
+        backupPath = backupFile(req.destination, req.addonId, req.destinationAccountName)
       } else {
         mkdirSync(dirname(req.destination), { recursive: true })
       }

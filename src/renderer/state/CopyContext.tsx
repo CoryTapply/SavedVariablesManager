@@ -1,7 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { AccountMetaMap, DiscoveredAccounts, SavedAddonGroup } from '@shared/addonTypes'
 import { invoke } from '../lib/ipc'
-import { CHECKED_GROUP_ID, SAVED_GROUP_ID_PREFIX, findAddonGroup, groupFromAddonIds, type AddonGroup } from '../lib/addonGroups'
+import {
+  CHECKED_GROUP_ID,
+  ELLESMERE_ADDON_ID,
+  ELLESMERE_SPECS_ID,
+  SAVED_GROUP_ID_PREFIX,
+  findAddonGroup,
+  groupFromAddonIds,
+  type AddonGroup
+} from '../lib/addonGroups'
 
 export interface WowFlavorOption {
   flavor: string
@@ -16,6 +24,8 @@ export interface CopyItem {
   destination: string
   /** Account B already has this file, so copying overwrites it (after a backup). */
   overwrites: boolean
+  /** EllesmereUI.lua copied by the "all but spec CDM & click cast" group: B's per-spec setups stay. */
+  keepDestinationSpecData: boolean
 }
 
 export interface AccountLabel {
@@ -58,6 +68,9 @@ interface CopyContextValue {
   /** Account A's files in the current selection, each paired with where it lands in account B.
    * Empty when either account is unset or account A has none of the selected files. */
   copyItems: CopyItem[]
+  /** Set when the picker is on "EllesmereUI CDM & Click Cast (per spec)": the two accounts'
+   * EllesmereUI.lua paths (null when that account has none). copyItems is empty then. */
+  ellesmereSpecFiles: { source: string | null; destination: string | null } | null
   settingsOpen: boolean
   openSettings: () => void
   closeSettings: () => void
@@ -219,7 +232,7 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
               for (const f of account.files) if (predefined.matches(f.addonId)) ids.add(f.addonId)
             }
             base = Array.from(ids)
-          } else if (selectedAddonId) base = [selectedAddonId]
+          } else if (selectedAddonId && selectedAddonId !== ELLESMERE_SPECS_ID) base = [selectedAddonId]
         }
         return base.includes(addonId) ? base.filter((id) => id !== addonId) : [...base, addonId]
       })
@@ -261,13 +274,29 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
     return findAddonGroup(selectedAddonId) ?? null
   }, [checkedAddonIds, selectedAddonId, savedGroups])
 
+  const specMode = checkedAddonIds.length === 0 && selectedAddonId === ELLESMERE_SPECS_ID
+
   const matchesSelection = useCallback(
-    (addonId: string) => (selectedGroup ? selectedGroup.matches(addonId) : addonId === selectedAddonId),
-    [selectedGroup, selectedAddonId]
+    (addonId: string) =>
+      selectedGroup
+        ? selectedGroup.matches(addonId)
+        : specMode
+          ? addonId === ELLESMERE_ADDON_ID
+          : addonId === selectedAddonId,
+    [selectedGroup, selectedAddonId, specMode]
   )
 
+  const ellesmereSpecFiles = useMemo(() => {
+    if (!specMode) return null
+    const fileFor = (accountName: string) =>
+      accounts?.accounts
+        .find((a) => a.flavor === selectedFlavor && a.accountName === accountName)
+        ?.files.find((f) => f.addonId === ELLESMERE_ADDON_ID)?.filePath ?? null
+    return { source: accountNameA ? fileFor(accountNameA) : null, destination: accountNameB ? fileFor(accountNameB) : null }
+  }, [specMode, accounts, selectedFlavor, accountNameA, accountNameB])
+
   const copyItems = useMemo<CopyItem[]>(() => {
-    if (!accountNameA || !accountNameB) return []
+    if (specMode || !accountNameA || !accountNameB) return []
     const accountA = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameA)
     const accountB = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameB)
     if (!accountA || !accountB?.savedVariablesDir) return []
@@ -281,11 +310,12 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
           addonId: f.addonId,
           source: f.filePath,
           destination: existing?.filePath ?? joinPath(accountB.savedVariablesDir, basename(f.filePath)),
-          overwrites: Boolean(existing)
+          overwrites: Boolean(existing),
+          keepDestinationSpecData: Boolean(selectedGroup?.keepsEllesmereSpecData) && f.addonId === ELLESMERE_ADDON_ID
         }
       })
       .sort((x, y) => basename(x.source).localeCompare(basename(y.source)))
-  }, [matchesSelection, accountNameA, accountNameB, accounts, selectedFlavor])
+  }, [specMode, matchesSelection, selectedGroup, accountNameA, accountNameB, accounts, selectedFlavor])
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -346,6 +376,7 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
         setAccountNameB,
         swapAccounts,
         copyItems,
+        ellesmereSpecFiles,
         settingsOpen,
         openSettings,
         closeSettings,

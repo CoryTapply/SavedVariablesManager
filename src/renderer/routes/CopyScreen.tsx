@@ -8,6 +8,8 @@ import { Badge } from '../components/data/Badge'
 import { CommandBar } from '../components/app/CommandBar'
 import { FlavorSelect } from '../components/app/FlavorSelect'
 import { SaveGroupDialog } from '../components/app/SaveGroupDialog'
+import { EllesmereSpecPanel, specLabel } from '../components/app/EllesmereSpecPanel'
+import { useEllesmereSpecs } from '../state/useEllesmereSpecs'
 import { useCopy } from '../state/CopyContext'
 import { computeAddonOptions } from '../lib/addonPriority'
 import { accountSuffix } from '../lib/format'
@@ -54,6 +56,7 @@ export function CopyScreen() {
     selectedGroup,
     matchesSelection,
     copyItems,
+    ellesmereSpecFiles,
     openSettings,
     labelForAccount,
     sortedAccounts,
@@ -90,8 +93,20 @@ export function CopyScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addonOptions, selectedAddonId])
 
+  const specs = useEllesmereSpecs(ellesmereSpecFiles)
+  const specMode = ellesmereSpecFiles !== null
+
   const sameAccount = Boolean(accountNameA) && accountNameA === accountNameB
-  const canCopy = copyItems.length > 0 && !sameAccount && !copying
+  const canCopy =
+    !sameAccount &&
+    !copying &&
+    (specMode
+      ? Boolean(ellesmereSpecFiles?.source && ellesmereSpecFiles.destination) &&
+        !specs.loading &&
+        !specs.error &&
+        specs.parts.length > 0 &&
+        specs.selectedSpecIds.length > 0
+      : copyItems.length > 0)
 
   const accountHasSelectedFile = (accountName: string) =>
     Boolean(visibleAccounts?.accounts.find((a) => a.accountName === accountName)?.files.some((f) => matchesSelection(f.addonId)))
@@ -108,6 +123,10 @@ export function CopyScreen() {
    * Keeps going past a failure and reports them all. */
   const handleCopy = async () => {
     if (!canCopy || !accountNameB) return
+    if (specMode) {
+      await handleSpecCopy()
+      return
+    }
     setCopying(true)
     const items = copyItems
     const labelB = labelForAccount(accountNameB)
@@ -120,7 +139,8 @@ export function CopyScreen() {
           source: item.source,
           destination: item.destination,
           addonId: item.addonId,
-          destinationAccountName: accountNameB
+          destinationAccountName: accountNameB,
+          keepDestinationSpecData: item.keepDestinationSpecData
         })
         if (result.ok) {
           if (result.backupPath) backupPaths.push(result.backupPath)
@@ -165,13 +185,81 @@ export function CopyScreen() {
     setCopying(false)
   }
 
+  /** Copies the ticked specs' CDM / click cast settings from A's EllesmereUI.lua into B's. The
+   * main process backs B's file up, splices, verifies, then replaces it. */
+  const handleSpecCopy = async () => {
+    const files = ellesmereSpecFiles
+    if (!files?.source || !files.destination) return
+    setCopying(true)
+    const labelB = labelForAccount(accountNameB)
+    const suffixB = labelB.sub ? labelB.label : accountSuffix(labelB.label)
+    const nameOf = (specId: number) => {
+      const spec = specs.summaryA?.specs.find((s) => s.specId === specId)
+      return spec ? specLabel(spec) : `Spec ${specId}`
+    }
+    try {
+      const result = await invoke('ellesmere:copySpecs', {
+        source: files.source,
+        destination: files.destination,
+        destinationAccountName: accountNameB,
+        specIds: specs.selectedSpecIds,
+        parts: specs.parts
+      })
+      if (result.ok) {
+        const specCount = new Set(result.copied.map((c) => c.specId)).size
+        const listFor = (part: 'cdm' | 'clickCast') =>
+          result.copied.filter((c) => c.part === part).map((c) => nameOf(c.specId))
+        const cdm = listFor('cdm')
+        const clickCast = listFor('clickCast')
+        setCopyToast({
+          tone: 'success',
+          title: `Copied ${specCount} ${specCount === 1 ? 'spec' : 'specs'} to account ${suffixB}`,
+          body: (
+            <>
+              {cdm.length > 0 ? `Cooldown Manager: ${cdm.join(', ')}. ` : ''}
+              {clickCast.length > 0 ? `Click cast: ${clickCast.join(', ')}. ` : ''}
+              EllesmereUI.lua backed up first.{' '}
+              <span style={{ color: 'var(--zp-accent-300)' }}>Click to open the backup folder</span>
+            </>
+          ),
+          revealPath: result.backupPath
+        })
+      } else {
+        setCopyToast({ tone: 'danger', title: `Copy to account ${suffixB} failed`, body: result.message, revealPath: null })
+      }
+    } catch (err) {
+      setCopyToast({
+        tone: 'danger',
+        title: `Copy to account ${suffixB} failed`,
+        body: err instanceof Error ? err.message : String(err),
+        revealPath: null
+      })
+    }
+    await refreshAccounts()
+    setCopying(false)
+  }
+
+  const specPreviewMessage = !specMode
+    ? null
+    : !ellesmereSpecFiles?.source
+      ? `Account ${accountSuffix(labelForAccount(accountNameA).label)} has no EllesmereUI.lua to copy from.`
+      : !ellesmereSpecFiles.destination
+        ? `Account ${accountSuffix(labelForAccount(accountNameB).label)} has no EllesmereUI.lua yet. Log in with EllesmereUI enabled once, then copy specs into it.`
+        : specs.error
+          ? `Couldn't read EllesmereUI.lua: ${specs.error}`
+          : !specs.summaryA
+            ? 'Reading EllesmereUI.lua…'
+            : null
+
   const previewMessage = !accountNameA || !accountNameB
     ? 'Pick account A and account B.'
     : sameAccount
       ? 'Account A and account B are the same account — pick a different one.'
-      : copyItems.length === 0
-        ? `Account ${accountSuffix(labelForAccount(accountNameA).label)} has no ${selectedAddonLabel} files to copy.`
-        : null
+      : specMode
+        ? specPreviewMessage
+        : copyItems.length === 0
+          ? `Account ${accountSuffix(labelForAccount(accountNameA).label)} has no ${selectedAddonLabel} files to copy.`
+          : null
 
   return (
     <div
@@ -284,6 +372,8 @@ export function CopyScreen() {
                 >
                   {previewMessage}
                 </div>
+              ) : specMode ? (
+                <EllesmereSpecPanel state={specs} accountLabelB={`account ${accountSuffix(labelForAccount(accountNameB).label)}`} />
               ) : (
                 <>
                   <div
@@ -330,11 +420,18 @@ export function CopyScreen() {
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {basename(item.source)}
                       </span>
-                      {item.overwrites ? (
-                        <Badge tone="warning">Overwrites · backed up</Badge>
-                      ) : (
-                        <Badge tone="info">New file</Badge>
-                      )}
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--zp-space-3)', flex: '0 0 auto' }}>
+                        {item.keepDestinationSpecData ? (
+                          <span style={{ color: 'var(--zp-text-3)' }}>
+                            {item.overwrites ? "Keeps B's spec CDM & click cast" : 'Without spec CDM & click cast'}
+                          </span>
+                        ) : null}
+                        {item.overwrites ? (
+                          <Badge tone="warning">Overwrites · backed up</Badge>
+                        ) : (
+                          <Badge tone="info">New file</Badge>
+                        )}
+                      </span>
                     </div>
                   ))}
                 </>

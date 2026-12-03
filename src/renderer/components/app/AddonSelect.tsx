@@ -2,7 +2,8 @@ import React, { useMemo } from 'react'
 import type { SavedAddonGroup } from '@shared/addonTypes'
 import { sortedAddonEntries, type AddonOptions } from '../../lib/addonPriority'
 import { useDropdown } from '../../lib/useDropdown'
-import { findAddonGroup } from '../../lib/addonGroups'
+import { ELLESMERE_SPECS_ID, findAddonGroup } from '../../lib/addonGroups'
+import { CheckMark } from '../forms/CheckMark'
 
 interface AddonSelectProps {
   options: AddonOptions
@@ -15,34 +16,6 @@ interface AddonSelectProps {
   /** User-saved addon sets, listed above the individual addons. */
   savedGroups: SavedAddonGroup[]
   onDeleteSavedGroup: (id: string) => void
-}
-
-/** `dim` marks an addon ticked because it's in the selected saved group, as opposed to one
- * ticked on its own - a softer tint instead of the solid fill. */
-function CheckMark({ checked, dim = false }: { checked: boolean; dim?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        flex: '0 0 auto',
-        width: 16,
-        height: 16,
-        boxSizing: 'border-box',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 'var(--zp-radius-xs)',
-        border: `1px solid ${checked ? (dim ? 'var(--zp-line-accent)' : 'var(--zp-accent-400)') : 'var(--zp-line-strong)'}`,
-        background: checked ? (dim ? 'var(--zp-accent-tint)' : 'var(--zp-accent-400)') : 'var(--zp-surface-field)',
-        color: dim ? 'var(--zp-accent-300)' : 'var(--zp-ground)',
-        fontSize: 11,
-        lineHeight: 1,
-        transition: 'background var(--zp-dur) var(--zp-ease), border-color var(--zp-dur) var(--zp-ease)'
-      }}
-    >
-      {checked ? '✓' : null}
-    </span>
-  )
 }
 
 /** The command bar's addon control: a plain "WeakAuras ▾" pill-select (README §1.2 #1), not
@@ -224,16 +197,21 @@ export function AddonSelect({
                 className={selected || (checked && !fromGroup) ? 'zp-opt zp-opt-selected' : 'zp-opt'}
                 style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--zp-radius)' }}
               >
-                <button
-                  role="checkbox"
-                  aria-checked={checked}
-                  aria-label={`Include ${a.label} in a multi-addon copy`}
-                  onClick={() => onToggleChecked(a.addonId)}
-                  className="zp-choice"
-                  style={{ padding: '7px 4px 7px 10px', alignSelf: 'stretch' }}
-                >
-                  <CheckMark checked={checked} dim={fromGroup} />
-                </button>
+                {a.addonId === ELLESMERE_SPECS_ID ? (
+                  // Copies parts of one file, so it can't join a multi-addon copy.
+                  <span aria-hidden="true" style={{ width: 16, padding: '7px 4px 7px 10px', flex: '0 0 auto' }} />
+                ) : (
+                  <button
+                    role="checkbox"
+                    aria-checked={checked}
+                    aria-label={`Include ${a.label} in a multi-addon copy`}
+                    onClick={() => onToggleChecked(a.addonId)}
+                    className="zp-choice"
+                    style={{ padding: '7px 4px 7px 10px', alignSelf: 'stretch' }}
+                  >
+                    <CheckMark checked={checked} dim={fromGroup} />
+                  </button>
+                )}
                 <button
                   role="option"
                   aria-selected={selected}
