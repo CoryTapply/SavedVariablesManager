@@ -40,31 +40,21 @@ jobs:
       - name: Package
         run: npx electron-builder --publish never
 
-      - name: Upload installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-${{ matrix.os }}
-          path: |
-            dist/*.dmg
-            dist/*.exe
-            dist/latest.yml
-          if-no-files-found: error
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download installers
-        uses: actions/download-artifact@v4
-        with:
-          path: installers
-          pattern: installer-*
-          merge-multiple: true
-
-      - name: Create release
-        run: gh release create "$GITHUB_REF_NAME" installers/* --title "$GITHUB_REF_NAME" --generate-notes
+      # Each platform publishes its own installer as soon as it is built, so one platform stuck
+      # in the runner queue (or failing) never holds back the other. Whichever job gets here
+      # first creates the release; the other finds it and adds its files.
+      - name: Publish to release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.dmg dist/*.exe dist/latest.yml)
+          if [ ${#files[@]} -eq 0 ]; then echo "No installer found in dist/"; exit 1; fi
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Both jobs can race to create it; a failed create is fine if the release now exists.
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag \
+              || gh release view "$GITHUB_REF_NAME" >/dev/null
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
