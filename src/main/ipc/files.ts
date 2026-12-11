@@ -4,6 +4,7 @@ import { ipcMain, dialog, shell, BrowserWindow, type IpcMainInvokeEvent } from '
 import type { CopyFileRequest, CopyFileResponse, CopyAddonFileRequest, CopyAddonFileResponse } from '@shared/ipcContract'
 import { getBackupsDir } from './store'
 import { copyEllesmereKeepingSpecData } from '../ellesmere/specCopy'
+import { copyZerpyKeepingProfiles } from '../zerpy/profileCopy'
 
 function windowFor(event: IpcMainInvokeEvent): BrowserWindow | undefined {
   return BrowserWindow.fromWebContents(event.sender) ?? undefined
@@ -83,14 +84,15 @@ export function registerFileHandlers(): void {
   ipcMain.handle('file:copyAddonFile', async (_event, req: CopyAddonFileRequest): Promise<CopyAddonFileResponse> => {
     try {
       let backupPath: string | null = null
-      if (req.keepDestinationSpecData) {
+      if (req.keepDestinationSpecData || req.keepDestinationProfiles) {
         // Merge first: if either file can't be read or the result fails verification, nothing
         // is backed up or written.
         const destExists = existsSync(req.destination)
-        const merged = copyEllesmereKeepingSpecData(
-          readFileSync(req.source, 'latin1'),
-          destExists ? readFileSync(req.destination, 'latin1') : null
-        )
+        const sourceText = readFileSync(req.source, 'latin1')
+        const destText = destExists ? readFileSync(req.destination, 'latin1') : null
+        const merged = req.keepDestinationSpecData
+          ? copyEllesmereKeepingSpecData(sourceText, destText)
+          : copyZerpyKeepingProfiles(sourceText, destText, req.addonId)
         if (destExists) backupPath = backupFile(req.destination, req.addonId, req.destinationAccountName)
         else mkdirSync(dirname(req.destination), { recursive: true })
         writeFileAtomic(req.destination, merged)

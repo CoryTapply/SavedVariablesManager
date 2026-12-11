@@ -22,6 +22,10 @@ export const SAVED_GROUP_ID_PREFIX = `${GROUP_ID_PREFIX}saved:`
  * EllesmereUI.lua, rather than whole files. Not a group: it never matches files for copyItems. */
 export const ELLESMERE_SPECS_ID = 'special:ellesmere-specs'
 
+/** Picker entry for copying chosen profiles and character settings of the Zerpy addons in
+ * ZERPY_PROFILE_ADDONS, rather than whole files. Not a group: it never matches files for copyItems. */
+export const ZERPY_PROFILES_ID = 'special:zerpy-profiles'
+
 /** The one file that holds all of EllesmereUI's settings - see [[ellesmereui-savedvariables-layout]]. */
 export const ELLESMERE_ADDON_ID = 'ellesmereui'
 

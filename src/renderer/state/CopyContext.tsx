@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { AccountMetaMap, DiscoveredAccounts, SavedAddonGroup } from '@shared/addonTypes'
 import { invoke } from '../lib/ipc'
+import { ZERPY_PROFILE_ADDONS, ZERPY_PROFILE_ADDON_IDS, isZerpyProfileAddon } from '@shared/zerpyProfiles'
 import {
   CHECKED_GROUP_ID,
   ELLESMERE_ADDON_ID,
   ELLESMERE_SPECS_ID,
   SAVED_GROUP_ID_PREFIX,
+  ZERPY_PROFILES_ID,
   findAddonGroup,
   groupFromAddonIds,
   type AddonGroup
@@ -26,6 +28,17 @@ export interface CopyItem {
   overwrites: boolean
   /** EllesmereUI.lua copied by the "EllesmereUI" group: B's per-spec CDM and click cast setups stay. */
   keepDestinationSpecData: boolean
+  /** A Zerpy addon with profiles: A's addon settings are copied, B's profiles and character
+   * settings stay (they move only through the "Zerpy Profiles & Characters" entry). */
+  keepDestinationProfiles: boolean
+}
+
+/** One Zerpy addon's file in each account, for the profile/character copy. */
+export interface ZerpyProfileFiles {
+  addonId: string
+  label: string
+  source: string | null
+  destination: string | null
 }
 
 export interface AccountLabel {
@@ -71,6 +84,9 @@ interface CopyContextValue {
   /** Set when the picker is on "EllesmereUI CDM & Click Cast (per spec)": the two accounts'
    * EllesmereUI.lua paths (null when that account has none). copyItems is empty then. */
   ellesmereSpecFiles: { source: string | null; destination: string | null } | null
+  /** Set when the picker is on "Zerpy Profiles & Characters": each such addon account A or B has
+   * a file for. copyItems is empty then. */
+  zerpyProfileFiles: ZerpyProfileFiles[] | null
   settingsOpen: boolean
   openSettings: () => void
   closeSettings: () => void
@@ -225,7 +241,9 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
         if (base.length === 0) {
           const saved = savedGroups.find((g) => g.id === selectedAddonId)
           if (saved) base = saved.addonIds
-          else if (selectedAddonId && selectedAddonId !== ELLESMERE_SPECS_ID) base = [selectedAddonId]
+          else if (selectedAddonId && selectedAddonId !== ELLESMERE_SPECS_ID && selectedAddonId !== ZERPY_PROFILES_ID) {
+            base = [selectedAddonId]
+          }
         }
         return base.includes(addonId) ? base.filter((id) => id !== addonId) : [...base, addonId]
       })
@@ -268,6 +286,7 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
   }, [checkedAddonIds, selectedAddonId, savedGroups])
 
   const specMode = checkedAddonIds.length === 0 && selectedAddonId === ELLESMERE_SPECS_ID
+  const zerpyMode = checkedAddonIds.length === 0 && selectedAddonId === ZERPY_PROFILES_ID
 
   const matchesSelection = useCallback(
     (addonId: string) =>
@@ -275,8 +294,10 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
         ? selectedGroup.matches(addonId)
         : specMode
           ? addonId === ELLESMERE_ADDON_ID
-          : addonId === selectedAddonId,
-    [selectedGroup, selectedAddonId, specMode]
+          : zerpyMode
+            ? isZerpyProfileAddon(addonId)
+            : addonId === selectedAddonId,
+    [selectedGroup, selectedAddonId, specMode, zerpyMode]
   )
 
   const ellesmereSpecFiles = useMemo(() => {
@@ -288,8 +309,24 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
     return { source: accountNameA ? fileFor(accountNameA) : null, destination: accountNameB ? fileFor(accountNameB) : null }
   }, [specMode, accounts, selectedFlavor, accountNameA, accountNameB])
 
+  const zerpyProfileFiles = useMemo<ZerpyProfileFiles[] | null>(() => {
+    if (!zerpyMode) return null
+    const accountFiles = (accountName: string) =>
+      accountName
+        ? (accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountName)?.files ?? [])
+        : []
+    const filesA = accountFiles(accountNameA)
+    const filesB = accountFiles(accountNameB)
+    return ZERPY_PROFILE_ADDON_IDS.map((addonId) => ({
+      addonId,
+      label: ZERPY_PROFILE_ADDONS[addonId]!.label,
+      source: filesA.find((f) => f.addonId === addonId)?.filePath ?? null,
+      destination: filesB.find((f) => f.addonId === addonId)?.filePath ?? null
+    })).filter((f) => f.source || f.destination)
+  }, [zerpyMode, accounts, selectedFlavor, accountNameA, accountNameB])
+
   const copyItems = useMemo<CopyItem[]>(() => {
-    if (specMode || !accountNameA || !accountNameB) return []
+    if (specMode || zerpyMode || !accountNameA || !accountNameB) return []
     const accountA = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameA)
     const accountB = accounts?.accounts.find((a) => a.flavor === selectedFlavor && a.accountName === accountNameB)
     if (!accountA || !accountB?.savedVariablesDir) return []
@@ -304,11 +341,12 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
           source: f.filePath,
           destination: existing?.filePath ?? joinPath(accountB.savedVariablesDir, basename(f.filePath)),
           overwrites: Boolean(existing),
-          keepDestinationSpecData: Boolean(selectedGroup?.keepsEllesmereSpecData) && f.addonId === ELLESMERE_ADDON_ID
+          keepDestinationSpecData: Boolean(selectedGroup?.keepsEllesmereSpecData) && f.addonId === ELLESMERE_ADDON_ID,
+          keepDestinationProfiles: isZerpyProfileAddon(f.addonId)
         }
       })
       .sort((x, y) => basename(x.source).localeCompare(basename(y.source)))
-  }, [specMode, matchesSelection, selectedGroup, accountNameA, accountNameB, accounts, selectedFlavor])
+  }, [specMode, zerpyMode, matchesSelection, selectedGroup, accountNameA, accountNameB, accounts, selectedFlavor])
 
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -370,6 +408,7 @@ export function CopyProvider({ children }: { children: React.ReactNode }) {
         swapAccounts,
         copyItems,
         ellesmereSpecFiles,
+        zerpyProfileFiles,
         settingsOpen,
         openSettings,
         closeSettings,

@@ -10,6 +10,8 @@ import { FlavorSelect } from '../components/app/FlavorSelect'
 import { SaveGroupDialog } from '../components/app/SaveGroupDialog'
 import { EllesmereSpecPanel, specLabel } from '../components/app/EllesmereSpecPanel'
 import { useEllesmereSpecs } from '../state/useEllesmereSpecs'
+import { ZerpyProfilePanel } from '../components/app/ZerpyProfilePanel'
+import { useZerpyProfiles } from '../state/useZerpyProfiles'
 import { useCopy } from '../state/CopyContext'
 import { computeAddonOptions } from '../lib/addonPriority'
 import { accountSuffix } from '../lib/format'
@@ -57,6 +59,7 @@ export function CopyScreen() {
     matchesSelection,
     copyItems,
     ellesmereSpecFiles,
+    zerpyProfileFiles,
     openSettings,
     labelForAccount,
     sortedAccounts,
@@ -95,6 +98,8 @@ export function CopyScreen() {
 
   const specs = useEllesmereSpecs(ellesmereSpecFiles)
   const specMode = ellesmereSpecFiles !== null
+  const zerpy = useZerpyProfiles(zerpyProfileFiles)
+  const zerpyMode = zerpyProfileFiles !== null
 
   const sameAccount = Boolean(accountNameA) && accountNameA === accountNameB
   const canCopy =
@@ -106,7 +111,9 @@ export function CopyScreen() {
         !specs.error &&
         specs.parts.length > 0 &&
         specs.selectedSpecIds.length > 0
-      : copyItems.length > 0)
+      : zerpyMode
+        ? !zerpy.loading && zerpy.copyable.length > 0
+        : copyItems.length > 0)
 
   const accountHasSelectedFile = (accountName: string) =>
     Boolean(visibleAccounts?.accounts.find((a) => a.accountName === accountName)?.files.some((f) => matchesSelection(f.addonId)))
@@ -127,6 +134,10 @@ export function CopyScreen() {
       await handleSpecCopy()
       return
     }
+    if (zerpyMode) {
+      await handleZerpyCopy()
+      return
+    }
     setCopying(true)
     const items = copyItems
     const labelB = labelForAccount(accountNameB)
@@ -140,7 +151,8 @@ export function CopyScreen() {
           destination: item.destination,
           addonId: item.addonId,
           destinationAccountName: accountNameB,
-          keepDestinationSpecData: item.keepDestinationSpecData
+          keepDestinationSpecData: item.keepDestinationSpecData,
+          keepDestinationProfiles: item.keepDestinationProfiles
         })
         if (result.ok) {
           if (result.backupPath) backupPaths.push(result.backupPath)
@@ -239,6 +251,71 @@ export function CopyScreen() {
     setCopying(false)
   }
 
+  /** Copies the ticked Zerpy profiles / character settings from A's files into B's, one addon
+   * at a time so each file gets its own backup. Keeps going past a failure and reports them all. */
+  const handleZerpyCopy = async () => {
+    const addons = zerpy.copyable
+    if (addons.length === 0) return
+    setCopying(true)
+    const labelB = labelForAccount(accountNameB)
+    const suffixB = labelB.sub ? labelB.label : accountSuffix(labelB.label)
+    const done: string[] = []
+    const failures: string[] = []
+    let backupPath: string | null = null
+    for (const addon of addons) {
+      try {
+        const result = await invoke('zerpy:copyProfiles', {
+          source: addon.source!,
+          destination: addon.destination!,
+          destinationAccountName: accountNameB,
+          addonId: addon.addonId,
+          profiles: addon.selectedProfiles,
+          characters: addon.characters
+        })
+        if (result.ok) {
+          backupPath ??= result.backupPath
+          const names = Object.values(result.copiedProfiles).flat()
+          const parts = [
+            names.length > 0 ? names.join(', ') : null,
+            result.copiedCharacters > 0
+              ? `${result.copiedCharacters} ${result.copiedCharacters === 1 ? "character's" : "characters'"} settings`
+              : null
+          ].filter(Boolean)
+          done.push(`${addon.label}: ${parts.join(' + ')}`)
+        } else {
+          failures.push(`${addon.label}: ${result.message}`)
+        }
+      } catch (err) {
+        failures.push(`${addon.label}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    if (failures.length === 0) {
+      setCopyToast({
+        tone: 'success',
+        title: `Copied profiles to account ${suffixB}`,
+        body: (
+          <>
+            {done.join('. ')}. Each file backed up first.{' '}
+            <span style={{ color: 'var(--zp-accent-300)' }}>Click to open the backup folder</span>
+          </>
+        ),
+        revealPath: backupPath
+      })
+    } else {
+      setCopyToast({
+        tone: 'danger',
+        title:
+          done.length > 0
+            ? `Copied ${done.length} of ${addons.length} addons to account ${suffixB}`
+            : `Copy to account ${suffixB} failed`,
+        body: [...done, ...failures].join('; '),
+        revealPath: backupPath
+      })
+    }
+    await refreshAccounts()
+    setCopying(false)
+  }
+
   const specPreviewMessage = !specMode
     ? null
     : !ellesmereSpecFiles?.source
@@ -257,7 +334,9 @@ export function CopyScreen() {
       ? 'Account A and account B are the same account — pick a different one.'
       : specMode
         ? specPreviewMessage
-        : copyItems.length === 0
+        : zerpyMode
+          ? null
+          : copyItems.length === 0
           ? `Account ${accountSuffix(labelForAccount(accountNameA).label)} has no ${selectedAddonLabel} files to copy.`
           : null
 
@@ -372,6 +451,12 @@ export function CopyScreen() {
                 >
                   {previewMessage}
                 </div>
+              ) : zerpyMode ? (
+                <ZerpyProfilePanel
+                  state={zerpy}
+                  accountLabelA={`Account ${accountSuffix(labelForAccount(accountNameA).label)}`}
+                  accountLabelB={`account ${accountSuffix(labelForAccount(accountNameB).label)}`}
+                />
               ) : specMode ? (
                 <EllesmereSpecPanel state={specs} accountLabelB={`account ${accountSuffix(labelForAccount(accountNameB).label)}`} />
               ) : (
@@ -421,6 +506,11 @@ export function CopyScreen() {
                         {basename(item.source)}
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--zp-space-3)', flex: '0 0 auto' }}>
+                        {item.keepDestinationProfiles ? (
+                          <span style={{ color: 'var(--zp-text-3)' }}>
+                            {item.overwrites ? "Keeps B's profiles & characters" : 'Without profiles & characters'}
+                          </span>
+                        ) : null}
                         {item.keepDestinationSpecData ? (
                           <span style={{ color: 'var(--zp-text-3)' }}>
                             {item.overwrites ? "Keeps B's spec CDM & click cast" : 'Without spec CDM & click cast'}

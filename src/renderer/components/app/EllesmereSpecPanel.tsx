@@ -28,14 +28,14 @@ export function specLabel(spec: EllesmereSpecSummary): string {
   return info?.name ? `${info.name} ${className}` : className
 }
 
-const microLabel: React.CSSProperties = {
+export const microLabel: React.CSSProperties = {
   font: '500 10px var(--zp-font-ui)',
   letterSpacing: 'var(--zp-tracking-micro)',
   textTransform: 'uppercase',
   color: 'var(--zp-text-3)'
 }
 
-const rowStyle: React.CSSProperties = {
+export const rowStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 'var(--zp-space-3)',
@@ -45,14 +45,14 @@ const rowStyle: React.CSSProperties = {
 }
 
 /** Running text - a block, so inline elements flow instead of becoming flex columns. */
-const noteStyle: React.CSSProperties = {
+export const noteStyle: React.CSSProperties = {
   padding: '8px var(--zp-space-4)',
   borderBottom: '1px solid var(--zp-line)',
   font: 'var(--zp-text-sm)',
   color: 'var(--zp-text-3)'
 }
 
-function CheckButton({
+export function CheckButton({
   checked,
   dim,
   label,

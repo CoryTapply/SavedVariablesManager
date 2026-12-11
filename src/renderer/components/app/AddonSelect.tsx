@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import type { SavedAddonGroup } from '@shared/addonTypes'
 import { sortedAddonEntries, type AddonOptions } from '../../lib/addonPriority'
 import { useDropdown } from '../../lib/useDropdown'
-import { ELLESMERE_SPECS_ID, findAddonGroup } from '../../lib/addonGroups'
+import { ELLESMERE_SPECS_ID, ZERPY_PROFILES_ID, findAddonGroup } from '../../lib/addonGroups'
 import { CheckMark } from '../forms/CheckMark'
 
 interface AddonSelectProps {
@@ -197,8 +197,8 @@ export function AddonSelect({
                 className={selected || (checked && !fromGroup) ? 'zp-opt zp-opt-selected' : 'zp-opt'}
                 style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--zp-radius)' }}
               >
-                {a.addonId === ELLESMERE_SPECS_ID ? (
-                  // Copies parts of one file, so it can't join a multi-addon copy.
+                {a.addonId === ELLESMERE_SPECS_ID || a.addonId === ZERPY_PROFILES_ID ? (
+                  // Copies parts of files, so it can't join a multi-addon copy.
                   <span aria-hidden="true" style={{ width: 16, padding: '7px 4px 7px 10px', flex: '0 0 auto' }} />
                 ) : (
                   <button

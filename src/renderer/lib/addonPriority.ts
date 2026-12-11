@@ -1,5 +1,13 @@
 import type { DiscoveredAccounts } from '@shared/addonTypes'
-import { ADDON_GROUPS, ELLESMERE_ADDON_ID, ELLESMERE_SPECS_ID, findAddonGroup, isEllesmereFile } from './addonGroups'
+import { isZerpyProfileAddon } from '@shared/zerpyProfiles'
+import {
+  ADDON_GROUPS,
+  ELLESMERE_ADDON_ID,
+  ELLESMERE_SPECS_ID,
+  ZERPY_PROFILES_ID,
+  findAddonGroup,
+  isEllesmereFile
+} from './addonGroups'
 
 export interface AddonOption {
   addonId: string
@@ -51,6 +59,9 @@ export function computeAddonOptions(accounts: DiscoveredAccounts | null): AddonO
     if (Array.from(byId.keys()).some(group.matches)) cards.push({ addonId: group.id, label: group.label })
   }
   if (byId.has(ELLESMERE_ADDON_ID)) cards.push({ addonId: ELLESMERE_SPECS_ID, label: 'EllesmereUI CDM & Click Cast' })
+  if (Array.from(byId.keys()).some(isZerpyProfileAddon)) {
+    cards.push({ addonId: ZERPY_PROFILES_ID, label: 'Zerpy Profiles & Characters' })
+  }
 
   const rest = Array.from(byId.values())
     .filter((a) => !cardIds.has(a.addonId) && !isEllesmereFile(a.addonId))

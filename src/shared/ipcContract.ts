@@ -5,6 +5,7 @@ import type {
   SavedAddonGroup,
   SelectionPreference
 } from './addonTypes'
+import type { ZerpyProfileSelection, ZerpyProfilesSummary } from './zerpyProfiles'
 
 export interface CopyFileRequest {
   source: string
@@ -29,6 +30,9 @@ export interface CopyAddonFileRequest {
   /** For EllesmereUI.lua: copy A's file but keep B's per-spec CDM and click cast bindings
    * (see copyEllesmereKeepingSpecData). */
   keepDestinationSpecData?: boolean
+  /** For the Zerpy addons in ZERPY_PROFILE_ADDONS: copy A's addon settings but keep B's profiles
+   * and character settings (see copyZerpyKeepingProfiles). */
+  keepDestinationProfiles?: boolean
 }
 
 export type CopyAddonFileResponse =
@@ -82,6 +86,31 @@ export type EllesmereCopySpecsResponse =
     }
   | { ok: false; message: string }
 
+export type ZerpyInspectResponse =
+  | { ok: true; summary: ZerpyProfilesSummary }
+  | { ok: false; message: string }
+
+export interface ZerpyCopyProfilesRequest {
+  /** Account A's file - only read. */
+  source: string
+  /** Account B's file - backed up, then rewritten with the chosen profiles/characters merged in. */
+  destination: string
+  destinationAccountName: string
+  addonId: string
+  profiles: ZerpyProfileSelection
+  characters: boolean
+}
+
+export type ZerpyCopyProfilesResponse =
+  | {
+      ok: true
+      backupPath: string
+      copiedProfiles: Record<string, string[]>
+      skippedProfiles: Record<string, string[]>
+      copiedCharacters: number
+    }
+  | { ok: false; message: string }
+
 export interface IpcContract {
   'app:getVersion': { request: void; response: string }
   'wow:getRoot': { request: void; response: string | null }
@@ -97,6 +126,8 @@ export interface IpcContract {
   'file:showInFolder': { request: { path: string }; response: void }
   'ellesmere:inspect': { request: { path: string }; response: EllesmereInspectResponse }
   'ellesmere:copySpecs': { request: EllesmereCopySpecsRequest; response: EllesmereCopySpecsResponse }
+  'zerpy:inspect': { request: { path: string; addonId: string }; response: ZerpyInspectResponse }
+  'zerpy:copyProfiles': { request: ZerpyCopyProfilesRequest; response: ZerpyCopyProfilesResponse }
   'settings:getBackupsDir': { request: void; response: string }
   'settings:chooseBackupsDir': { request: void; response: string | null }
   'settings:getAccountMeta': { request: void; response: AccountMetaMap }
