@@ -37,8 +37,11 @@ export const ZERPY_PROFILE_ADDONS: Record<string, ZerpyProfileAddon> = {
   zerpyconsumemanager: {
     label: 'ZerpyConsumeManager',
     global: 'ZerpyConsumeManagerDB',
-    profileSets: [{ key: 'profiles', label: 'Profiles', charMap: 'charProfile' }],
-    charFields: ['chars', 'charProfile', 'setupOffered'],
+    profileSets: [
+      { key: 'profiles', label: 'Profiles', charMap: 'charProfile' },
+      { key: 'checklistProfiles', label: 'Checklist profiles', charMap: 'charChecklistProfile' }
+    ],
+    charFields: ['chars', 'charProfile', 'setupOffered', 'charChecklistProfile', 'charChecklist'],
     idCounter: 'nextID'
   }
 }

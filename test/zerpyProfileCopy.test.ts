@@ -197,6 +197,24 @@ const cmFile = (nextID: number, profile: string) =>
 ["setupOffered"] = {
 ["${profile}-Realm"] = true,
 },
+["checklistProfiles"] = {
+["${profile}"] = {
+["items"] = {
+{
+["itemID"] = ${nextID},
+["wanted"] = 5,
+},
+},
+},
+},
+["charChecklistProfile"] = {
+["${profile}-Realm"] = "${profile}",
+},
+["charChecklist"] = {
+["${profile}-Realm"] = {
+["show"] = true,
+},
+},
 `)
 
 describe('ConsumeManager bar id counter', () => {
@@ -231,6 +249,44 @@ describe('ConsumeManager bar id counter', () => {
     expect(raw(at(merged, CM, 'general', 'lockBars'))).toBe('false')
     expect(at(merged, CM, 'profiles', 'Default')).toBeDefined()
     expect(at(merged, CM, 'profiles', 'Main')).toBeUndefined()
+  })
+})
+
+describe('ConsumeManager checklist profiles', () => {
+  it('copies a checklist profile on its own, leaving bar profiles alone', () => {
+    const out = copyZerpyProfiles(cmFile(900, 'Main'), cmFile(50, 'Default'), 'zerpyconsumemanager', {
+      profiles: { checklistProfiles: ['Main'] },
+      characters: false
+    })
+    expect(at(out.text, CM, 'checklistProfiles', 'Main', 'items')).toBeDefined()
+    expect(at(out.text, CM, 'checklistProfiles', 'Default')).toBeDefined()
+    expect(at(out.text, CM, 'profiles', 'Main')).toBeUndefined()
+    expect(out.copiedProfiles).toEqual({ checklistProfiles: ['Main'] })
+  })
+
+  it('summarizes checklist profiles with their characters', () => {
+    const summary = summarizeZerpyProfiles(cmFile(900, 'Main'), 'zerpyconsumemanager')
+    expect(summary.profileSets.find((s) => s.key === 'checklistProfiles')?.profiles).toEqual([
+      { name: 'Main', characters: 1 }
+    ])
+  })
+
+  it('copies checklist character settings with the other character settings', () => {
+    const out = copyZerpyProfiles(cmFile(900, 'Main'), cmFile(50, 'Default'), 'zerpyconsumemanager', {
+      profiles: {},
+      characters: true
+    })
+    expect(raw(at(out.text, CM, 'charChecklistProfile', 'Main-Realm'))).toBe('"Main"')
+    expect(raw(at(out.text, CM, 'charChecklist', 'Main-Realm', 'show'))).toBe('true')
+    expect(raw(at(out.text, CM, 'charChecklistProfile', 'Default-Realm'))).toBe('"Default"')
+  })
+
+  it("whole-file copy keeps B's checklist profiles and checklist character settings", () => {
+    const merged = copyZerpyKeepingProfiles(cmFile(50, 'Main'), cmFile(900, 'Default'), 'zerpyconsumemanager')
+    expect(at(merged, CM, 'checklistProfiles', 'Default')).toBeDefined()
+    expect(at(merged, CM, 'checklistProfiles', 'Main')).toBeUndefined()
+    expect(at(merged, CM, 'charChecklist', 'Main-Realm')).toBeUndefined()
+    expect(at(merged, CM, 'charChecklist', 'Default-Realm')).toBeDefined()
   })
 })
 
